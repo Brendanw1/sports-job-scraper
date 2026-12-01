@@ -1,0 +1,58 @@
+name: Daily Sports Jobs Scrape
+
+on:
+  schedule:
+    - cron: "0 14 * * *" # 6:00 AM PST / 7:00 AM PDT
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  scrape-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run scraper
+        run: python all_sports_analytics_job_scraper.py
+
+      - name: Sync HTML report to docs/index.html
+        run: |
+          mkdir -p docs
+          cp sports_jobs_report.html docs/index.html
+
+      - name: Commit updated DB, CSV, and dashboard
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sports_jobs.db sports_analytics_jobs.csv sports_jobs_report.html docs/index.html
+          git diff --staged --quiet || git commit -m "chore: daily sports analytics job scrape"
+          git push
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./docs
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
